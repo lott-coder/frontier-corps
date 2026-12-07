@@ -1,0 +1,228 @@
+{
+  "units": [
+    {
+      "id": 0,
+      "name": "侦察车",
+      "role": "林地侦察",
+      "trait": "林地和丘陵只消耗 1 点机动。",
+      "art": "Scout",
+      "hostile": "EnemyScout",
+      "hp": 8,
+      "move": 4,
+      "range": 1,
+      "power": 4,
+      "skill": "spot",
+      "delivery": false,
+      "moveClip": "move_car",
+      "alternate": "patch",
+      "traits": [
+        {
+          "op": "fieldcraft",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "name": "中型坦克",
+      "role": "厚装甲",
+      "trait": "装甲抵消 1 点普通伤害，需留意穿甲单位。",
+      "art": "Armor",
+      "hostile": "EnemyArmor",
+      "hp": 12,
+      "move": 3,
+      "range": 1,
+      "power": 6,
+      "skill": "shield",
+      "delivery": false,
+      "moveClip": "move_track",
+      "alternate": "cover",
+      "traits": [
+        {
+          "op": "plating",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "自行火炮",
+      "role": "固定炮位",
+      "trait": "原地普通攻击额外造成 2 点伤害，并穿透 1 点装甲。",
+      "art": "Gun",
+      "hostile": "EnemyGun",
+      "hp": 8,
+      "move": 2,
+      "range": 3,
+      "power": 5,
+      "skill": "suppress",
+      "delivery": false,
+      "moveClip": "move_track",
+      "alternate": "spot",
+      "traits": [
+        {
+          "op": "penetration",
+          "amount": 1
+        },
+        {
+          "op": "prepared",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "补给车",
+      "role": "运输目标",
+      "trait": "不能攻击或施放技能，护送任务中由这辆车完成交付。",
+      "art": "Transport",
+      "hostile": "Transport",
+      "hp": 10,
+      "move": 3,
+      "range": 0,
+      "power": 0,
+      "skill": "",
+      "delivery": true,
+      "moveClip": "move_car",
+      "alternate": "",
+      "traits": []
+    },
+    {
+      "id": 4,
+      "name": "工程车",
+      "role": "野地作业",
+      "trait": "复杂地形消耗 1 点机动，可近距恢复友军耐久。",
+      "art": "Engineer",
+      "hostile": "Engineer",
+      "hp": 10,
+      "move": 3,
+      "range": 1,
+      "power": 3,
+      "skill": "repair",
+      "delivery": false,
+      "moveClip": "move_track",
+      "alternate": "cover",
+      "traits": [
+        {
+          "op": "fieldcraft",
+          "amount": 1
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "spot",
+      "name": "侦察标记",
+      "aim": "enemy",
+      "range": 3,
+      "cooldown": 2,
+      "description": "提高本方后续命中该目标的伤害，直到施放方下次行动。",
+      "effects": [
+        {
+          "op": "mark",
+          "amount": 2,
+          "rankStep": 2,
+          "label": "易伤 +"
+        }
+      ],
+      "fx": "MarkFX"
+    },
+    {
+      "id": "shield",
+      "name": "装甲护盾",
+      "aim": "self",
+      "range": 0,
+      "cooldown": 2,
+      "description": "优先吸收伤害，剩余护盾保留至下次本方行动。",
+      "effects": [
+        {
+          "op": "shield",
+          "amount": 4,
+          "rankStep": 1,
+          "label": "护盾 +"
+        }
+      ],
+      "fx": "ShieldFX"
+    },
+    {
+      "id": "suppress",
+      "name": "压制射击",
+      "aim": "enemy",
+      "range": 3,
+      "cooldown": 3,
+      "description": "造成固定基础伤害，并降低目标下一次行动的机动。",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 4,
+          "rankStep": 1,
+          "label": "威力 "
+        },
+        {
+          "op": "slow",
+          "amount": 2,
+          "rankStep": 0,
+          "label": "机动 −"
+        }
+      ],
+      "fx": "SuppressFX"
+    },
+    {
+      "id": "repair",
+      "name": "紧急抢修",
+      "aim": "ally",
+      "range": 2,
+      "cooldown": 2,
+      "description": "恢复射程内一支友军的耐久，包括补给车。",
+      "effects": [
+        {
+          "op": "heal",
+          "amount": 4,
+          "rankStep": 1,
+          "label": "耐久 +"
+        }
+      ],
+      "fx": "HealFX"
+    },
+    {
+      "id": "patch",
+      "name": "随车备件",
+      "aim": "self",
+      "range": 0,
+      "cooldown": 3,
+      "description": "利用备件恢复自身耐久，适合独立行军。",
+      "effects": [
+        {
+          "op": "heal",
+          "amount": 3,
+          "rankStep": 2,
+          "label": "耐久 +"
+        }
+      ],
+      "fx": "HealFX"
+    },
+    {
+      "id": "cover",
+      "name": "协同掩护",
+      "aim": "ally",
+      "range": 1,
+      "cooldown": 2,
+      "description": "给自身或相邻友军增加护盾，保护前线或补给车。",
+      "effects": [
+        {
+          "op": "shield",
+          "amount": 3,
+          "rankStep": 1,
+          "label": "护盾 +"
+        }
+      ],
+      "fx": "ShieldFX"
+    }
+  ],
+  "recruitment": [
+    2,
+    4
+  ],
+  "recruitPrice": 70
+}

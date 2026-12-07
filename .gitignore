@@ -1,0 +1,37 @@
+# Unity generates these directories on each machine.
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Bb]uild/
+/[Bb]uilds/
+/MemoryCaptures/
+/Recordings/
+
+# Editor and IDE files
+/.vs/
+/.idea/
+/*.csproj
+/*.sln
+/*.csproj.user
+/*.suo
+/*.userprefs
+
+# Local Unity development tools and their installation markers
+/AGENTS.override.md
+/UnityDevelopTool~/
+/.unity-tools/
+/.agents/skills/unity-*/
+/.codex/agents/unity-*.toml
+.unity-tools-installed
+/Packages/com.coplaydev.unity-mcp/
+/Packages/com.unity.pipeline/
+/Packages/com.unitydeveloptool.mcp-startup/
+/Packages/com.veriorpies.parrelsync/
+
+# Local signing keys
+*.keystore
+*.jks
+*.pfx
+*.p12
