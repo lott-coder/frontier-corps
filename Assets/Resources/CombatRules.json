@@ -108,6 +108,62 @@
           "amount": 1
         }
       ]
+    },
+    {
+      "id": 5,
+      "name": "普通步兵",
+      "role": "地面步兵",
+      "trait": "可从营地或安全据点增援，也可登乘空坦克或战机。",
+      "art": "Field/ConquestInfantryBlue",
+      "hostile": "Field/ConquestInfantryRed",
+      "hp": 8,
+      "move": 3,
+      "range": 1,
+      "power": 3,
+      "skill": "cover",
+      "alternate": "patch",
+      "moveClip": "move_man",
+      "infantry": true,
+      "traits": []
+    },
+    {
+      "id": 6,
+      "name": "侦察步兵",
+      "role": "林地侦察",
+      "trait": "复杂地形消耗 1 点机动，可登乘载具。",
+      "art": "Field/ConquestInfantryBlue",
+      "hostile": "Field/ConquestInfantryRed",
+      "hp": 6,
+      "move": 4,
+      "range": 1,
+      "power": 3,
+      "skill": "spot",
+      "alternate": "patch",
+      "moveClip": "move_man",
+      "infantry": true,
+      "traits": [
+        {
+          "op": "fieldcraft",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "战机",
+      "role": "空中支援",
+      "trait": "从本方机场起飞，飞越河道，攻击敌机或有人坦克。",
+      "art": "Field/ConquestFighterBlue",
+      "hostile": "Field/ConquestFighterRed",
+      "hp": 8,
+      "move": 6,
+      "range": 3,
+      "power": 5,
+      "skill": "suppress",
+      "alternate": "spot",
+      "moveClip": "move_air",
+      "aircraft": true,
+      "traits": []
     }
   ],
   "skills": [

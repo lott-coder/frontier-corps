@@ -10,6 +10,7 @@ namespace Frontier
         public TraitRule[] traits;
         public string name,role,trait,art,hostile,skill,alternate,moveClip;
         public bool delivery;
+        public bool infantry,aircraft;
     }
     [Serializable] public sealed class EffectRule
     {

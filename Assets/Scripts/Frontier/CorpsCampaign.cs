@@ -6,13 +6,22 @@ using UnityEngine;
 namespace Frontier
 {
     [Serializable] public class Place { public int x,y; public string name; public int kind; public Vector2Int Cell => new Vector2Int(x,y); }
+    [Serializable] public sealed class EnemyDeployment : Place { public bool assault; }
+    [Serializable] public sealed class ObjectiveSite : Place
+    {
+        public Place[] approaches;
+        public IEnumerable<Vector2Int> Cells => approaches.Select(p=>p.Cell).Prepend(Cell);
+    }
     [Serializable] public class Operation
     {
         public string title,region,brief,map,mode;
         public int x,y,width,height,limit,pay,par;
         public Place convoy;
-        public Place[] spawns,flags,foes;
-        public string Objective => mode=="hold" ? "守住据点 "+limit+" 回合" : mode=="double" ? "同时控制两座据点" : mode=="escort" ? "将补给车送达"+flags[0].name : "占领"+flags[0].name;
+        public Place[] spawns;
+        public ObjectiveSite[] flags;
+        public EnemyDeployment[] foes;
+        [NonSerialized] public ConquestMap conquestLayout;
+        public string Objective => mode=="conquest" ? "夺取据点，消耗敌方兵力票" : mode=="hold" ? "守住据点 "+limit+" 回合" : mode=="double" ? "同时控制两座据点" : mode=="escort" ? "控制仓站并将补给车送达旗格" : "夺取"+flags[0].name+" · 区内兵力占优";
         public string BonusGoal => mode=="hold" ? "击退至少两支敌军" : par+" 回合内完成";
     }
     [Serializable] public class Orders
@@ -85,7 +94,7 @@ namespace Frontier
         }
         public bool Settle(Engagement battle)
         {
-            if(battle==null || battle.State!=BattleState.Won || battle.Settled || battle.Stage>completed)return false;
+            if(battle==null || battle.Stage<0 || battle.State!=BattleState.Won || battle.Settled || battle.Stage>completed)return false;
             battle.Settled=true;
             var record=Record(battle.Stage);
             record.stars=Math.Max(record.stars,battle.Stars);

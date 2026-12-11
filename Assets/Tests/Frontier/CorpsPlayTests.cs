@@ -26,8 +26,16 @@ public sealed class CorpsPlayTests
         yield return Rendered(id);
         var obj=GameObject.Find(id);Assert.NotNull(obj,id);
         Assert.IsTrue(obj.GetComponent<Button>().IsInteractable(),id);
+        var game=UnityEngine.Object.FindObjectOfType<FrontierGame>();
+        bool resuming=id=="Continue" && game.Corps.sortie!=null && game.Corps.sortie.stage==0;
         var rect=(RectTransform)obj.transform;
         Pointer(rect,rect.rect.center,obj);
+        if(id=="Deploy" || id=="Retry" || resuming)
+        {
+            float timeout=Time.realtimeSinceStartup+20;
+            while(!GameObject.Find("Hex orders") && !GameObject.Find("ReturnHQ") && Time.realtimeSinceStartup<timeout)
+                yield return null;
+        }
     }
     private static IEnumerator Rendered(string id)
     {
@@ -60,7 +68,7 @@ public sealed class CorpsPlayTests
             if(captured>=0 && GameObject.Find("Capture dispatch"))
             {
                 banner=true;var flag=GameObject.Find("Standard "+captured).GetComponent<RawImage>();
-                if(flag.texture.name=="FriendlyFlag")raised=true;
+                if(flag.texture.name==(app.Battle.Flags[captured]?"FriendlyFlag":"HostileFlag"))raised=true;
             }
             yield return null;
         }
@@ -81,12 +89,38 @@ public sealed class CorpsPlayTests
     }
     [UnityTest] public IEnumerator TwoChaptersSixOperationsAndReplay()
     {
-        yield return Press("OpenRoster");yield return Press("Recruit2");yield return Press("BackStaff");
+        yield return Press("Roster");yield return Press("Recruit2");yield return Press("BackStaff");
         for(int stage=0;stage<app.Orders.Length;stage++)
         {
             yield return Press("Deploy");var b=app.Battle;Assert.AreEqual(stage,b.Stage);
+            if(stage==0)
+            {
+                var terrainCamera=GameObject.Find("Terrain camera").GetComponent<Camera>();
+                Assert.IsTrue(terrainCamera.orthographic);
+                Assert.IsFalse(terrainCamera.enabled);
+                Assert.AreSame(app.Map.Picture,terrainCamera.targetTexture);
+                Assert.AreEqual("Operation tilemap",app.Map.Picture.name);
+                var greybridge=GameObject.Find("Campaign terrain • Greybridge");
+                Assert.NotNull(greybridge);
+                Assert.IsTrue(greybridge.GetComponentsInChildren<UnityEngine.Tilemaps.TilemapRenderer>(true).Any(renderer=>renderer.enabled));
+            }
             Assert.Greater(b.Field.Count,45);Assert.Greater(app.Map.HalfWidth,20);Assert.Greater(app.Map.HalfHeight,15);
             Assert.NotNull(GameObject.Find("Hex orders").GetComponent<CanvasRenderer>());
+            var cells=new HashSet<Vector2Int>();
+            for(int site=0;site<b.Flags.Length;site++)
+            {
+                var objective=b.Order.flags[site];
+                var area=objective.Cells.ToArray();
+                Assert.AreEqual(3,area.Length,objective.name);
+                foreach(var p in area)
+                {
+                    Assert.IsTrue(cells.Add(p),objective.name);Assert.AreEqual(site,b.DistrictAt(p));
+                    Assert.AreNotEqual(Land.Water,b.Field[p]);Assert.LessOrEqual(Engagement.Distance(p,objective.Cell),1);
+                }
+                var strength=b.DistrictStrength(site);
+                StringAssert.Contains($"我 {strength.friendly} · 敌 {strength.enemy}",GameObject.Find("Objective "+objective.name).GetComponentInChildren<Text>().text);
+            }
+            Assert.IsTrue(b.Units.Any(u=>u.enemy && u.assignedSite<0 && b.DistrictAt(u.cell)<0),b.Order.title);
             yield return WinViaOrders(b);
             Assert.AreEqual(BattleState.Won,b.State,b.Order.title+" / "+b.Report+" / "+string.Join(",",b.Units.Select(u=>u.cell+"="+u.hp)));
             Assert.AreEqual(stage+1,CorpsSave.Load().completed);
@@ -108,7 +142,7 @@ public sealed class CorpsPlayTests
         yield return SceneManager.LoadSceneAsync(0);yield return null;
         app=UnityEngine.Object.FindObjectOfType<FrontierGame>();Assert.AreEqual(6,app.Corps.completed);
         Assert.IsTrue(app.Corps.records.All(r=>r.stars>=1));yield return Press("Continue");
-        yield return Press("Chapter0");yield return Press("Order0");yield return Press("Deploy");Assert.IsTrue(app.Battle.Replay);
+        yield return Press("CampaignMap");yield return Press("Chapter0");yield return Press("Order0");yield return Press("Deploy");Assert.IsTrue(app.Battle.Replay);
         var practice=app.Battle;int purse=app.Corps.credits;int xp=app.Corps.roster.Sum(p=>p.xp);
         yield return WinViaOrders(practice);
         Assert.AreEqual(BattleState.Won,practice.State);Assert.AreEqual(purse,app.Corps.credits);Assert.AreEqual(xp,app.Corps.roster.Sum(p=>p.xp));
@@ -124,16 +158,18 @@ public sealed class CorpsPlayTests
                     yield return Pick(u.cell);
                     var foes=b.Units.Where(e=>e.enemy&&e.hp>0).ToArray();
                     if(u.IsConvoy && lap<4 && foes.Any(e=>e.hp>0))continue;
-                    var goals=b.Order.flags.Where((f,i)=>!b.Flags[i]).Select(f=>f.Cell).ToArray();
+                    var depot=b.Order.flags[0].Cell;
+                    var goals=u.IsConvoy?new[]{depot}:b.Order.flags
+                        .Where((f,i)=>!b.Flags[i] || b.Order.mode=="hold" || b.Order.mode=="escort")
+                        .SelectMany(f=>f.Cells).ToArray();
                     var reach=b.Reach(u).Keys.Append(u.cell);var routes=b.CostsTo(u,goals);
                     int Score(Vector2Int p)
                     {
                         int range=u.Type.range;var targets=foes.Where(e=>Engagement.Distance(e.cell,p)<=range).ToArray();
                         int goal=goals.Length==0?0:routes.TryGetValue(p,out var routeCost)?routeCost:50+goals.Min(g=>Engagement.Distance(g,p));
                         int value=-goal*18;
-                        if(b.Order.mode=="escort"&&!u.IsConvoy && goals.Contains(p))value-=450;
-                        if(b.Order.mode=="escort"&&u.IsConvoy && goals.Contains(p))value+=1000;
-                        if(goals.Contains(p) && (b.Order.mode!="escort"||u.IsConvoy))value+=400;
+                        if(goals.Contains(p))value+=400;
+                        if(b.Order.mode=="escort"&&!u.IsConvoy && p==depot)value-=1000;
                         if(targets.Length>0)value+=35+targets.Max(t=>t.hp<=b.Damage(u,t)?35:0);
                         if(b.Order.mode=="hold"){value-=12*Engagement.Distance(p,b.Order.flags[0].Cell);if(p==b.Order.flags[0].Cell)value+=110;}
                         return value;
@@ -149,9 +185,68 @@ public sealed class CorpsPlayTests
                     yield return Press("EndTurn");float deadline=Time.realtimeSinceStartup+18;
                     while((b.State==BattleState.Enemy||app.IsAnimating) && Time.realtimeSinceStartup<deadline)yield return null;
                     Assert.AreNotEqual(BattleState.Enemy,b.State);
+                    foreach(var patrol in b.Units.Where(unit=>unit.enemy&&unit.hp>0&&unit.assignedSite<0))
+                        Assert.AreEqual(-1,b.DistrictAt(patrol.cell),b.Order.title+" 外围巡逻");
                 }
             }
     }
+    [UnityTest] public IEnumerator GreybridgePatrolInterceptsOutsideWhileGarrisonHoldsTown()
+    {
+        yield return Press("Deploy");
+        var b=app.Battle;
+        var patrol=b.Units.Single(u=>u.enemy&&u.assignedSite<0);
+        var guard=b.Units.Single(u=>u.enemy&&u.assignedSite==0);
+        Assert.AreEqual(Land.Road,b.Field[patrol.cell]);
+        var allies=b.Units.Where(u=>!u.enemy).ToArray();
+        int initialDistance=allies.Min(u=>Engagement.Distance(patrol.cell,u.cell));
+        yield return Press("EndTurn");
+        float deadline=Time.realtimeSinceStartup+18;
+        while(app.IsAnimating && Time.realtimeSinceStartup<deadline)yield return null;
+        Assert.IsFalse(app.IsAnimating);Assert.AreEqual(BattleState.Player,b.State);
+        Assert.AreEqual(-1,b.DistrictAt(patrol.cell));
+        Assert.AreEqual(0,b.DistrictAt(guard.cell));
+        Assert.Less(allies.Min(u=>Engagement.Distance(patrol.cell,u.cell)),initialDistance);
+        Assert.IsTrue(allies.Any(u=>u.hp<u.max || u.mark>0),"Patrol must engage on the approach");
+        Assert.AreEqual((0,1),b.DistrictStrength());
+        yield return WinViaOrders(b);
+        Assert.AreEqual(BattleState.Won,b.State,"The starting pair can still take the town after an interception");
+    }
+
+    [UnityTest] public IEnumerator GreybridgeShowsTieThenWinsWithTwoUnitsWhilePatrolIsAlive()
+    {
+        yield return Press("Deploy");
+        // Resume one move from town, with both enemies at their real deployment positions.
+        var checkpoint=CorpsSave.Load();
+        checkpoint.sortie.counters[0].x=5;checkpoint.sortie.counters[0].y=4;
+        checkpoint.sortie.counters[1].x=5;checkpoint.sortie.counters[1].y=3;
+        CorpsSave.Write(checkpoint);
+        yield return SceneManager.LoadSceneAsync(0);yield return null;
+        app=UnityEngine.Object.FindObjectOfType<FrontierGame>();yield return Press("Continue");
+        yield return Pick(app.Battle.Units[0].cell);yield return Pick(new Vector2Int(6,4));
+        Assert.AreEqual((1,1),app.Battle.DistrictStrength());Assert.IsFalse(app.Battle.Flags[0]);
+        Assert.IsTrue(GameObject.Find("Hex orders").transform.root.GetComponentsInChildren<Text>().Any(t=>t.text.Contains("我 1 · 敌 1")));
+        yield return Press("FieldMenu");yield return Press("Suspend");yield return Press("Continue");
+        Assert.AreEqual((1,1),app.Battle.DistrictStrength());Assert.IsFalse(app.Battle.Flags[0]);
+        yield return Pick(app.Battle.Units[1].cell);yield return Pick(new Vector2Int(6,3));
+        yield return Rendered("ReturnHQ");
+        Assert.AreEqual((2,1),app.Battle.DistrictStrength());Assert.AreEqual(BattleState.Won,app.Battle.State);
+        Assert.IsTrue(app.Battle.Units.Single(u=>u.enemy&&u.assignedSite<0).hp>0);Assert.AreEqual(1,CorpsSave.Load().completed);
+    }
+
+    [UnityTest] public IEnumerator LegacyGreybridgeMajoritySettlesOnContinue()
+    {
+        yield return Press("Deploy");
+        var checkpoint=CorpsSave.Load();
+        checkpoint.sortie.counters[0].x=6;checkpoint.sortie.counters[0].y=4;
+        checkpoint.sortie.counters[1].x=6;checkpoint.sortie.counters[1].y=3;
+        CorpsSave.Write(checkpoint);
+        yield return SceneManager.LoadSceneAsync(0);yield return null;
+        app=UnityEngine.Object.FindObjectOfType<FrontierGame>();yield return Press("Continue");
+        yield return Rendered("ReturnHQ");
+        Assert.AreEqual(BattleState.Won,app.Battle.State);
+        var saved=CorpsSave.Load();Assert.IsNull(saved.sortie);Assert.AreEqual(1,saved.completed);Assert.AreEqual(190,saved.credits);
+    }
+
     [UnityTest] public IEnumerator RestorePlayerAndEnemyCheckpoints()
     {
         yield return Press("Deploy");var u=app.Battle.Units[0];var next=app.Battle.Reach(u).Keys.First();
@@ -194,6 +289,51 @@ public sealed class CorpsPlayTests
         yield return Press("BackStaff");yield return Press("Deploy");var a=app.Battle.Units[1];var ally=app.Battle.Units[0];
         yield return Pick(a.cell);yield return Press("CastSkill");yield return Pick(ally.cell);
         Assert.AreEqual(4,ally.shield);Assert.AreEqual(0,a.shield);
+    }
+
+    [UnityTest] public IEnumerator CampaignMapAndContextOrders()
+    {
+        var key=Application.isEditor?"Frontier.Corps.v1."+Hash128.Compute(Application.dataPath):"Frontier.Corps.v1";
+        PlayerPrefs.DeleteKey(key);
+        yield return SceneManager.LoadSceneAsync(0);yield return null;
+        app=UnityEngine.Object.FindObjectOfType<FrontierGame>();
+        yield return Rendered("Continue");
+        Assert.AreEqual("开始远征",GameObject.Find("Continue").GetComponentInChildren<Text>().text);
+        Assert.IsNull(GameObject.Find("Reset"));
+        yield return Press("Continue");
+        yield return Rendered("CampaignMap");
+        yield return Press("CampaignMap");
+        yield return Rendered("Order0");
+        yield return Press("Chapter1");
+        yield return Press("Order5");
+        var deploy=GameObject.Find("Deploy").GetComponent<Button>();
+        Assert.IsFalse(deploy.IsInteractable(),"Later chapters must support preview without deployment");
+        yield return Press("BackStaff");
+        Assert.IsTrue(GameObject.Find("Deploy").GetComponent<Button>().IsInteractable());
+        yield return Press("CampaignMap");
+        yield return Press("Chapter0");
+        yield return Press("Order0");
+        yield return Press("Deploy");
+        yield return Rendered("EndTurn");
+        Assert.IsNull(GameObject.Find("Unit orders"));
+        var unit=app.Battle.Units.First(u=>!u.enemy&&u.kind==1);
+        yield return Pick(unit.cell);
+        yield return Rendered("CastSkill");
+        yield return Press("InspectUnit");
+        yield return Press("CloseUnit");
+        yield return Press("ClearUnit");
+        Assert.IsNull(GameObject.Find("Unit orders"));
+        yield return Press("EndTurn");
+        Assert.IsNull(GameObject.Find("CastSkill"));
+        float timeout=Time.realtimeSinceStartup+18;
+        while(app.IsAnimating && Time.realtimeSinceStartup<timeout)yield return null;
+        Assert.IsFalse(app.IsAnimating);
+        Assert.IsNull(GameObject.Find("Unit orders"));
+        yield return Press("FieldMenu");
+        yield return Press("Suspend");
+        yield return Press("Continue");
+        Assert.AreEqual(2,app.Battle.Round);
+        Assert.IsNull(GameObject.Find("Unit orders"));
     }
 
     [UnityTest] public IEnumerator LegacyCampaignAndSettings()

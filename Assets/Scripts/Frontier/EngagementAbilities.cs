@@ -28,16 +28,18 @@ namespace Frontier
         {
             foreach(var u in Units)
             {
-                if(u.enemy==enemy){u.moved=false;u.fired=false;u.shield=0;}
+                if(u.enemy==enemy){u.moved=false;u.fired=false;u.fresh=false;u.shield=0;}
                 else {u.mark=0;if(u.slowUntil<=Round)u.slow=0;}
             }
+            if(Conquest!=null)OpenConquestSide(enemy);
         }
-        public bool SkillReady(Counter actor)=>Active(actor)&&actor.Skill!=null&&!actor.fired&&actor.readyRound<=Round;
+        public bool SkillReady(Counter actor)=>Active(actor)&&actor.Skill!=null&&!actor.fired&&!actor.fresh&&actor.readyRound<=Round&&(!actor.Type.aircraft||actor.airborne);
         public bool CanCast(Counter a,Counter t)
         {
-            if(!SkillReady(a)||t==null||t.hp<=0||!Units.Contains(t))return false;
+            if(!SkillReady(a)||t==null||!t.OnField||!Units.Contains(t))return false;
             var s=a.Skill;
             if(s.aim=="self"&&a!=t || s.aim=="enemy"&&a.enemy==t.enemy || s.aim=="ally"&&a.enemy!=t.enemy)return false;
+            if(s.aim=="enemy"&&!CanEngageLayer(a,t))return false;
             return Distance(a.cell,t.cell)<=s.range && s.effects.Any(e=>SkillEffects.Applicable(e,a,t));
         }
         public bool Cast(Counter a,Counter t)
@@ -51,7 +53,7 @@ namespace Frontier
             beat.remaining=t.hp;beat.lostHp=Math.Min(0,hp-t.hp);
             a.fired=a.moved=true;a.readyRound=Round+s.cooldown;
             Report=(a.enemy?"敌方":"我方")+a.Name+" 施放「"+s.name+"」 · "+t.Name;Log(Report);
-            Check();return true;
+            FinishAction(a);return true;
         }
         private bool TryEnemySkill(Counter a)
         {

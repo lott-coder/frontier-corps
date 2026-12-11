@@ -32,34 +32,40 @@ namespace Frontier
         }
         private void Title()
         {
-            Frame(Page.Title);var r=ui.Root;ui.Pic(r,"Frontispiece",0,0,1440,810);
-            ui.Fill(r,"Rule",70,134,72,4,Gold);
-            ui.Text(r,"FRONTIER  CORPS",70,151,570,47,26,Gold,TextAnchor.MiddleLeft,true);
-            ui.Pic(r,"Wordmark",65,213,555,132,true);
-            ui.Text(r,"六角战棋  /  战团远征",73,359,525,46,27,White);
-            var j=Corps.sortie;
-            bool pending=j!=null && j.stage>=0 && j.stage<Orders.Length;
-            string status=pending?Orders[j.stage].title+"  ·  第 "+j.round+" 回合":
-                CorpsSave.Exists?"战役进度  "+Corps.completed+" / "+Orders.Length+"    ·    "+Corps.credits+" 军费":"组建第一支战团，从灰桥镇出发。";
-            ui.Text(r,status,75,425,585,52,23,Sub);
-            ui.Button(r,"Continue",pending?"继续未完战斗":CorpsSave.Exists?"进入战团司令部":"开始远征",73,497,404,66,EnterCampaign,true);
-            ui.Button(r,"Manual","作战手册",73,583,193,50,()=>Guide(0,Title));
-            ui.Button(r,"Settings","游戏设置",282,583,195,50,()=>Settings(Title));
-            ui.Button(r,"Quit","退出游戏",73,651,193,49,()=>Confirm("退出游戏","战团与进行中的战斗已在本机保存。","退出",Quit));
-            if(CorpsSave.Exists)ui.Button(r,"Reset","重建战团",282,651,195,49,ResetPrompt);
-            ui.Text(r,"单人战役     /     "+Application.version,73,750,530,36,17,Sub);
+            Frame(Page.Title);
+            var r=ui.Root;
+            ui.Pic(r,"CorpsSeal",76,71,62,62,true);
+            ui.Fill(r,"Brass rule",153,86,95,2,Gold);
+            ui.Text(r,"F R O N T I E R   C O R P S",152,95,400,28,21,Gold,TextAnchor.MiddleLeft,true);
+            ui.Pic(r,"Wordmark",66,145,590,148,true);
+
+            var journal=Corps.sortie;
+            var river=ConquestSave.ContinueFromTitle?ConquestSave.Load():null;
+            bool pending=journal!=null && journal.stage>=0 && journal.stage<Orders.Length && journal.stage<=Corps.completed;
+            string status=pending?Orders[journal.stage].title+"   /   第 "+journal.round+" 回合":
+                CorpsSave.Exists?"战役进度    "+Corps.completed+" / "+Orders.Length:"第一章   灰原战役";
+            if(river!=null){status="河湾前线   /   第 "+river.round+" 回合";pending=true;}
+            ui.Text(r,status,82,578,530,38,22,White);
+            ui.Button(r,"Continue",pending?"继续未完战斗":CorpsSave.Exists?"进入司令部":"开始远征",77,626,321,66,EnterCampaign,true);
+            ui.Fill(r,"Menu rule",77,733,1286,1,new Color32(208,195,163,150));
+            ui.Text(r,"边境战团   /   "+Application.version,78,744,370,48,17,Sub);
+            if(CorpsSave.Exists)ui.Link(r,"Reset","重建战团",784,740,145,54,ResetPrompt);
+            ui.Link(r,"Manual","作战手册",937,740,145,54,()=>Guide(0,Title));
+            ui.Link(r,"Settings","游戏设置",1091,740,145,54,()=>Settings(Title));
+            ui.Link(r,"Quit","退出",1261,740,103,54,()=>Confirm("退出游戏","战团与进行中的战斗已在本机保存。","退出",Quit));
         }
         private void EnterCampaign()
         {
             Sound("click_select");
+            if(ConquestSave.ContinueFromTitle && ConquestSave.Load() is ConquestCheckpoint river){OpenRiverbend(river);return;}
             if(Corps.sortie!=null && Corps.sortie.stage>=0 && Corps.sortie.stage<Orders.Length && Corps.sortie.stage<=Corps.completed)
             {
                 inspected=Corps.sortie.stage;OpenOperation(true);return;
             }
             Corps.sortie=null;CorpsSave.Write(Corps);inspected=Math.Min(Corps.completed,Orders.Length-1);Staff();
         }
-        private void ResetPrompt()=>Confirm("重新组建战团","将清除本地战团的军费、战绩以及未完战斗。","重新开始",()=>{
-            Corps=CorpsCampaign.New();CorpsSave.Write(Corps);inspected=0;notice="新战团已组建。";Staff();
+        private void ResetPrompt()=>Confirm("重新组建战团","将清除本地战团的军费、战绩，以及主线和征服的未完战斗。","重新开始",()=>{
+            Corps=CorpsCampaign.New();CorpsSave.Write(Corps);ConquestSave.Clear();inspected=0;notice="新战团已组建。";Staff();
         });
         private void Quit()
         {
@@ -92,9 +98,9 @@ namespace Frontier
             var c=ui.Pic(r,"PaperPanel",386,122,1002,555).rectTransform;
             ui.Text(c,names[topic],35,28,890,61,37,Gold);
             string[] text={
-                "在作战室查看目标、时限与报酬。编制页可招募连队，最多同时派出三连。受损连队可用军费整修。晋升后可改装引擎或装甲，也可点连队图像更换技能。\n\n每场主线胜利结算一次军费与战功。重演已完成行动只更新最佳战绩。",
-                "点击蓝方棋子，青色六角格标出可到达的位置。平地和道路消耗 1 点机动，森林和丘陵消耗 2 点。河道必须从桥上通过。\n\n移动后可点击射程内的红框敌军攻击。也可点兵种技能，选高亮目标施放。攻击或施法后本回合行动结束。点「结束我方回合」交给敌方。",
-                "占领任务要派部队进入据点。守备任务要守完规定回合。护送任务必须由补给车进入终点；补给车没有攻击能力。\n\n获胜、完成额外目标、全员归队各得一星。在作战室选择已完成行动可重演，挑战更高星级。"};
+                "在司令部展开战区地图，点选行动查看目标、时限与报酬。编制页可招募连队，最多同时派出三连。受损连队可用军费整修。晋升后可改装引擎或装甲，也可点连队图像更换技能。\n\n每场主线胜利结算一次军费与战功。重演已完成行动只更新最佳战绩。",
+                "点击蓝方棋子，青色六角格标出可到达的位置。平地和道路消耗 1 点机动，森林和丘陵消耗 2 点。河道必须从桥上通过。\n\n移动后可点击射程内的红框敌军攻击。也可从底部指令栏点选兵种技能，再选择高亮目标。攻击或施法后本回合行动结束。点「结束回合」交给敌方。",
+                "每处据点有三格。区内每支部队算一票，多数方立即接管，平手维持原归属。双据点须同时控制，守备须守满规定回合。护送须控制仓站，并让补给车抵达旗格。\n\n获胜、完成额外目标、全员归队各得一星。重演可挑战更高星级。"};
             ui.Text(c,text[topic],37,136,626,331,25,White,TextAnchor.UpperLeft);
             ui.Pic(c,topic==0?"Armor":topic==1?"Gun":"Transport",700,144,265,253,true);
             ui.Button(r,"Back","返回",1045,698,342,62,back,true);
@@ -109,7 +115,8 @@ namespace Frontier
             ui.Button(c,"Resume","继续行动",33,169,571,59,Dismiss,true);
             ui.Button(c,"Manual","作战手册",33,250,273,56,()=>Guide(1,DrawField));
             ui.Button(c,"Settings","游戏设置",330,250,274,56,()=>Settings(DrawField));
-            ui.Button(c,"Suspend","保存并返回标题",33,327,571,58,()=>{SaveSortie();ReleaseField();Title();});
+            ui.Button(c,"Suspend","保存并返回标题",33,327,571,58,()=>{SaveSortie();ConquestSave.ContinueFromTitle=Battle.Conquest!=null;ReleaseField();Title();});
+            if(Battle.Conquest!=null)ui.Link(c,"ConquestSuspend","保存并回司令部",32,459,575,31,()=>{SaveSortie();ConquestSave.ContinueFromTitle=false;LeaveBattle();});
             ui.Button(c,"Abandon","放弃本次行动",33,405,571,55,Retreat);
         }
     }

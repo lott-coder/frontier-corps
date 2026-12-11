@@ -29,10 +29,13 @@ namespace Frontier
         private void DrawChit(Counter u)
         {
             var p=Map.Points[u.cell];var c=new Chit();
+            if(Battle.Conquest!=null && Battle.At(u.cell,!u.airborne)!=null)
+                p+=u.airborne?new Vector2(-Map.HalfWidth*.46f,-Map.HalfHeight*.29f):new Vector2(Map.HalfWidth*.16f,Map.HalfHeight*.42f);
             c.root=Rect(surface,"Counter "+u.id,p.x,p.y,0,0);
             c.group=c.root.gameObject.AddComponent<CanvasGroup>();c.group.blocksRaycasts=false;
             c.art=ui.Pic(c.root,u.enemy?u.Type.hostile:u.Type.art,0,0,1,1);SetPose(c,u,u.facing);
-            if(u.fired&&!u.enemy)c.art.color=new Color(.69f,.73f,.7f,1);
+            if(u.EmptyVehicle)c.art.color=new Color(.80f,.80f,.76f);
+            else if(u.fired&&!u.enemy)c.art.color=new Color(.69f,.73f,.7f,1);
             float width=Map.HalfWidth*1.10f,top=Map.HalfHeight*.34f;
             ui.Fill(c.root,"Frame",-width/2,top,width,8,Ink);
             c.bar=ui.Fill(c.root,"Durability",-width/2+1,top+1,(width-2)*u.hp/u.max,6,u.enemy?Red:Blue).rectTransform;
@@ -48,22 +51,33 @@ namespace Frontier
         private void SetPose(Chit c,Counter unit,int facing)
         {
             string key=unit.enemy?unit.Type.hostile:unit.Type.art;
-            var t=ui.Texture("Field/"+key+Mathf.Abs(facing));if(!t)t=ui.Texture(key);if(!t)return;
+            if(unit.EmptyVehicle && unit.Type.aircraft)key="Field/ConquestFighterEmpty";
+            string poseKey=key.StartsWith("Field/",StringComparison.Ordinal)?key:"Field/"+key;
+            var t=ui.Texture(poseKey+Mathf.Abs(facing));
+            if(!t)t=ui.Texture(key);if(!t)return;
             float s=Mathf.Min(Map.HalfWidth*1.86f/t.width,Map.HalfHeight*1.78f/t.height);
             float w=t.width*s,h=t.height*s;c.art.texture=t;c.art.rectTransform.sizeDelta=new Vector2(w,h);
             c.art.rectTransform.anchoredPosition=new Vector2(-w/2,h*.74f);
             c.art.uvRect=facing<0?new Rect(1,0,-1,1):new Rect(0,0,1,1);
         }
-        private string Owner(int i)=>Battle.Order.mode=="escort"?(Battle.Flags[i]?"已接应":"接应点"):(Battle.Flags[i]?"我控":"敌控");
-        private string FlagArt(int i)=>Battle.Flags[i]?"FriendlyFlag":Battle.Order.mode=="escort"?"DepotFlag":"HostileFlag";
+        private string Owner(int i)=>Battle.SiteOwner(i)<0?"中立":Battle.Flags[i]?"我控":"敌控";
+        private string FlagArt(int i)=>Battle.SiteOwner(i)<0?"DepotFlag":Battle.Flags[i]?"FriendlyFlag":"HostileFlag";
+        private string SiteCount(int site)
+        {
+            var strength=Battle.DistrictStrength(site);
+            return $"我 {strength.friendly} · 敌 {strength.enemy}";
+        }
+        private string SiteLabel(int site)=>Battle.Order.flags[site].name+" · "+Owner(site)+"\n"+SiteCount(site);
         private string Progress()
         {
+            if(Battle.Conquest!=null)return ConquestProgress();
             if(Battle.Order.mode=="hold")return "驻守 "+(Battle.State==BattleState.Won?Battle.Order.limit:Battle.Round-1)+" / "+Battle.Order.limit+" 轮";
             if(Battle.Order.mode=="escort")
             {
                 var truck=Battle.Units.First(u=>u.IsConvoy);
                 return "车队耐久 "+truck.hp+"/"+truck.max+"   ·   距终点 "+Engagement.Distance(truck.cell,Battle.Order.flags[0].Cell)+" 格";
             }
+            if(Battle.Flags.Length==1)return SiteCount(0)+"     "+Owner(0);
             return "据点控制  "+Battle.Flags.Count(v=>v)+" / "+Battle.Flags.Length;
         }
         private void DrawStandards()
@@ -76,8 +90,14 @@ namespace Frontier
                 ui.Fill(surface,"Flagstaff",x,y,3,Map.HalfHeight*1.46f,new Color32(55,48,32,255));
                 var flag=ui.Pic(surface,"Field/"+FlagArt(i),x+2,y-3,39,26);
                 flag.name="Standard "+i;flag.gameObject.AddComponent<FieldStrip>().Play(8,.94f,true);standards.Add(flag);
-                var label=ui.Fill(surface,"Objective "+f.name,p.x-61,y-28,124,24,Ink).rectTransform;
-                siteLabels.Add(ui.Text(label,f.name+" · "+Owner(i),0,0,124,24,16,Battle.Flags[i]?Blue:Gold,TextAnchor.MiddleCenter));
+                float labelY=y-43;
+                var label=ui.Fill(surface,"Objective "+f.name,p.x-61,Mathf.Max(0,labelY),124,41,Ink).rectTransform;
+                siteLabels.Add(ui.Text(label,SiteLabel(i),0,0,124,41,15,Battle.Flags[i]?Blue:Gold,TextAnchor.MiddleCenter));
+                if(Battle.Conquest!=null && mapPick==MapPick.None)
+                {
+                    int site=i;
+                    ui.Hit(Rect(flag.rectTransform,"ConquestFlag"+site,0,0,39,26),()=>InspectMapFlag(site));
+                }
             }
         }
         private IEnumerator Tween(float duration,Action<float> draw)
@@ -89,13 +109,15 @@ namespace Frontier
         private RawImage Burst(string name,Vector2 p,float size,int frames,float time)
         {
             var fx=ui.Pic(surface,"Field/"+name,p.x-size/2,p.y-size/2,size,size);
-            fx.gameObject.AddComponent<FieldStrip>().Play(frames,time);return fx;
+            fx.gameObject.AddComponent<FieldStrip>().Play(frames,time);
+            return fx;
         }
         private Text Bulletin(string name,string text,Color accent)
         {
-            var card=ui.Fill(surface,name,206,12,598,48,new Color32(23,32,32,245)).rectTransform;
-            ui.Fill(card,"Edge",0,0,5,48,accent);
-            return ui.Text(card,text,10,0,578,48,22,accent,TextAnchor.MiddleCenter);
+            var card=ui.Pic(surface,"IronPanel",(Battlefield.Width-480)/2,8,480,44).rectTransform;
+            card.name=name;
+            ui.Fill(card,"Edge",0,0,5,44,accent);
+            return ui.Text(card,text,10,0,460,44,22,accent,TextAnchor.MiddleCenter);
         }
         private void TurnRibbon(bool enemy)
         {
@@ -113,7 +135,8 @@ namespace Frontier
             float speed=events.Length>0&&events[0].actor.enemy?tempo:1;
             foreach(var e in events)
             {
-                if(!chits.TryGetValue(e.actor.id,out var actor))continue;
+                bool rendered=chits.TryGetValue(e.actor.id,out var actor);
+                if(!rendered && (e.kind==BeatKind.Move || e.kind==BeatKind.Attack))continue;
                 if(e.kind==BeatKind.Move)
                 {
                     fieldReport.text=e.actor.Name+" 正在行军。";Sound(e.actor.Type.moveClip);
@@ -150,10 +173,10 @@ namespace Frontier
                 else if(e.kind==BeatKind.Capture)
                 {
                     int i=e.site;var f=standards[i];var top=f.rectTransform.anchoredPosition;
-                    var dispatch=Bulletin("Capture dispatch",e.caption+"   /   "+Progress(),e.actor.enemy?Red:Gold);
+                    var dispatch=Bulletin("Capture dispatch",e.caption+"   /   "+Progress(),Battle.Flags[i]?Gold:Red);
                     fieldReport.text=e.caption;Sound("occ_bulid");
                     yield return Tween(.17f/speed,t=>f.rectTransform.anchoredPosition=top+Vector2.down*(24*t));
-                    f.texture=ui.Texture("Field/"+FlagArt(i));siteLabels[i].text=Battle.Order.flags[i].name+" · "+Owner(i);
+                    f.texture=ui.Texture("Field/"+FlagArt(i));siteLabels[i].text=SiteLabel(i);
                     siteLabels[i].color=Battle.Flags[i]?Blue:Gold;objectiveStatus.text=Progress();ordersGrid.Owners[i]=Battle.Flags[i];ordersGrid.SetVerticesDirty();
                     yield return Tween(.47f/speed,t=>f.rectTransform.anchoredPosition=top+Vector2.down*(24*(1-t)));
                     yield return new WaitForSecondsRealtime(.38f/speed);Destroy(dispatch.transform.parent.gameObject);
